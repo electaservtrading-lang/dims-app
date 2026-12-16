@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1a1a2e">
+<title>Item Dimensions</title>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f4f4f0;color:#1a1a2e}
+.screen{display:none;flex-direction:column;height:100dvh}
+.screen.active{display:flex}
+.top{background:#1a1a2e;color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px;flex-shrink:0}
+.top .t{font-size:16px;font-weight:600;flex:1}
+.top .s{font-size:11px;opacity:.6;margin-top:2px}
+.top button{background:none;border:none;color:#fff;font-size:22px;cursor:pointer;padding:4px 8px}
+.body{flex:1;overflow-y:auto;padding:16px}
+.foot{padding:12px 16px 16px;background:#f4f4f0;flex-shrink:0;display:flex;gap:10px}
+.btn{flex:1;border:none;border-radius:10px;padding:16px;font-size:16px;font-weight:600;cursor:pointer;background:#1a1a2e;color:#fff}
+.btn.sec{background:#fff;color:#1a1a2e;border:1px solid rgba(0,0,0,.2)}
+.btn.red{background:#e53935}
+.btn:disabled{opacity:.35}
+.card{background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:12px;padding:16px;margin-bottom:12px}
+.lbl{font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+input.big{width:100%;padding:16px;font-size:22px;border:2px solid #1a1a2e;border-radius:10px;background:#fff;color:#1a1a2e;outline:none}
+.row{display:flex;gap:8px}
+.row input.big{flex:1}
+.pill{padding:18px;border:2px solid #ccc;border-radius:12px;background:#fff;font-size:20px;font-weight:700;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;user-select:none}
+.pill.on{border-color:#1a1a2e;background:#1a1a2e;color:#fff}
+.pill small{font-weight:400;font-size:12px;opacity:.7}
+.bc{font-family:monospace;font-size:20px;font-weight:700;word-break:break-all}
+.prog{font-size:13px;color:#888;margin-bottom:8px}
+.q{font-size:28px;font-weight:700;margin-bottom:4px}
+.lv{display:inline-block;background:#1a1a2e;color:#fff;border-radius:20px;padding:4px 14px;font-size:13px;font-weight:600;margin-bottom:14px}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:15px}
+.sum b{text-align:right}
+.msg{padding:12px;border-radius:10px;font-size:14px;margin-bottom:12px}
+.ok{background:#e8f5e9;color:#2e7d32}.err{background:#ffebee;color:#c62828}.warn{background:#fff3e0;color:#e65100}
+.cam{position:fixed;inset:0;background:#000;z-index:50;display:none;flex-direction:column}
+.cam.active{display:flex}
+.cam video{flex:1;width:100%;object-fit:cover}
+.cam .foot{background:#000}
+</style>
+</head>
+<body>
+
+<!-- 1. SCAN -->
+<div id="s-scan" class="screen active">
+  <div class="top"><div><div class="t">Item Dimensions</div><div class="s">Scan an item barcode</div></div><span style="flex:1"></span><span id="queue-badge" style="font-size:12px"></span><button onclick="go('settings')" aria-label="Settings">⚙</button></div>
+  <div class="body">
+    <div id="banner"></div>
+    <div class="lbl">Barcode</div>
+    <div class="row">
+      <input id="bc" class="big" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Scan barcode…">
+      <button class="btn red" style="flex:0 0 64px;padding:0" onclick="openCam()" aria-label="Camera">📷</button>
+    </div>
+    <p style="font-size:13px;color:#888;margin-top:10px">Use the scan trigger, or tap 📷 to scan with the camera. Or type it and press Enter.</p>
+  </div>
+  <div class="foot"><button class="btn" onclick="submitBarcode()">Next</button></div>
+</div>
+
+<!-- 2. LEVELS -->
+<div id="s-levels" class="screen">
+  <div class="top"><button onclick="go('scan')">←</button><div><div class="t">What are you recording?</div><div class="s" id="lv-bc"></div></div></div>
+  <div class="body">
+    <p style="margin-bottom:12px;color:#555">Tap one, two or all three.</p>
+    <div class="pill" data-l="EACH" onclick="toggleLevel(this)"><span>EACH</span><small>single unit</small></div>
+    <div class="pill" data-l="INNER" onclick="toggleLevel(this)"><span>INNER</span><small>inner pack</small></div>
+    <div class="pill" data-l="OUTER" onclick="toggleLevel(this)"><span>OUTER</span><small>master carton</small></div>
+  </div>
+  <div class="foot"><button class="btn" id="lv-next" disabled onclick="startMeasuring()">Next</button></div>
+</div>
+
+<!-- 3. MEASURE -->
+<div id="s-measure" class="screen">
+  <div class="top"><button onclick="back()">←</button><div><div class="t" id="m-bc"></div><div class="s" id="m-prog"></div></div></div>
+  <div class="body">
+    <span class="lv" id="m-level"></span>
+    <div class="q" id="m-q"></div>
+    <div class="lbl" id="m-unit" style="margin-bottom:12px"></div>
+    <input id="m-in" class="big" type="number" inputmode="decimal" step="any" min="0" autocomplete="off">
+  </div>
+  <div class="foot"><button class="btn sec" style="flex:0 0 90px" onclick="skip()">Skip</button><button class="btn" onclick="next()">Next</button></div>
+</div>
+
+<!-- 4. REVIEW -->
+<div id="s-review" class="screen">
+  <div class="top"><button onclick="back()">←</button><div><div class="t">Check &amp; save</div></div></div>
+  <div class="body">
+    <div class="card"><div class="lbl">Barcode</div><div class="bc" id="r-bc"></div></div>
+    <div id="r-levels"></div>
+    <div id="r-msg"></div>
+  </div>
+  <div class="foot"><button class="btn" id="save-btn" onclick="save()">Save to spreadsheet</button></div>
+</div>
+
+<!-- DONE -->
+<div id="s-done" class="screen">
+  <div class="top"><div class="t">Saved</div></div>
+  <div class="body" style="text-align:center;padding-top:60px">
+    <div style="font-size:64px">✅</div>
+    <p id="d-msg" style="font-size:18px;margin:12px 0"></p>
+  </div>
+  <div class="foot"><button class="btn" onclick="reset()">Scan next item</button></div>
+</div>
+
+<!-- SETTINGS -->
+<div id="s-settings" class="screen">
+  <div class="top"><button onclick="go('scan')">←</button><div class="t">Settings</div></div>
+  <div class="body">
+    <div class="card">
+      <div class="lbl">Google Apps Script URL</div>
+      <input id="api" class="big" style="font-size:13px;padding:12px" placeholder="https://script.google.com/macros/s/…/exec">
+      <p style="font-size:12px;color:#888;margin-top:8px">The Web app URL from your Apps Script deployment. Set once per device.</p>
+    </div>
+    <div class="card">
+      <div class="lbl">Units</div>
+      <p style="font-size:14px">Length, width, height in <b>cm</b>. Gross weight in <b>kg</b>.</p>
+    </div>
+    <div class="card">
+      <div class="lbl">Unsent records</div>
+      <p id="q-info" style="font-size:14px"></p>
+      <button class="btn sec" style="margin-top:10px;width:100%" onclick="flush(true)">Retry sending now</button>
+    </div>
+  </div>
+  <div class="foot"><button class="btn" onclick="saveSettings()">Save</button></div>
+</div>
+
+<!-- CAMERA -->
+<div id="cam" class="cam">
+  <video id="vid" autoplay playsinline muted></video>
+  <div class="foot"><button class="btn sec" onclick="closeCam()">Cancel</button></div>
+</div>
+
+<script>
+const FIELDS = [
+  {k:'Length', q:'Item length', u:'cm'},
+  {k:'Width',  q:'Item width',  u:'cm'},
+  {k:'Height', q:'Item height', u:'cm'},
+  {k:'Weight', q:'Gross weight', u:'kg'}
+];
+const ORDER = ['EACH','INNER','OUTER'];
+const LS_API = 'dims_api_url', LS_Q = 'dims_queue';
+
+let barcode = '', levels = [], data = {}, step = 0;   // step indexes levels x FIELDS
+
+const $ = id => document.getElementById(id);
+function go(n){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  $('s-'+n).classList.add('active');
+  if(n==='scan') setTimeout(()=>$('bc').focus(),100);
+  if(n==='measure') setTimeout(()=>$('m-in').focus(),100);
+  if(n==='settings'){ $('api').value = localStorage.getItem(LS_API)||''; updQ(); }
+}
+
+/* ---- 1. barcode ---- */
+$('bc').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); submitBarcode(); }});
+function submitBarcode(){
+  const v = $('bc').value.trim();
+  if(!v) return;
+  barcode = v; levels = []; data = {}; step = 0;
+  document.querySelectorAll('.pill').forEach(p=>p.classList.remove('on'));
+  $('lv-next').disabled = true;
+  $('lv-bc').textContent = barcode;
+  go('levels');
+}
+
+/* ---- 2. levels ---- */
+function toggleLevel(el){
+  el.classList.toggle('on');
+  levels = ORDER.filter(l => document.querySelector('.pill[data-l="'+l+'"]').classList.contains('on'));
+  $('lv-next').disabled = levels.length === 0;
+}
+function startMeasuring(){
+  data = {}; levels.forEach(l => data[l] = {});
+  step = 0; showStep(); go('measure');
+}
+
+/* ---- 3. measure ---- */
+function total(){ return levels.length * FIELDS.length; }
+function showStep(){
+  const l = levels[Math.floor(step/FIELDS.length)];
+  const f = FIELDS[step % FIELDS.length];
+  $('m-bc').textContent = barcode;
+  $('m-level').textContent = l;
+  $('m-q').textContent = f.q;
+  $('m-unit').textContent = 'Enter value in ' + f.u;
+  $('m-prog').textContent = 'Step ' + (step+1) + ' of ' + total();
+  const cur = data[l][f.k];
+  $('m-in').value = cur === undefined ? '' : cur;
+  setTimeout(()=>$('m-in').focus(),50);
+}
+$('m-in').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); next(); }});
+function record(val){
+  const l = levels[Math.floor(step/FIELDS.length)];
+  const f = FIELDS[step % FIELDS.length];
+  if(val === '') delete data[l][f.k]; else data[l][f.k] = val;
+}
+function next(){
+  const v = $('m-in').value.trim();
+  if(v === '' || isNaN(Number(v)) || Number(v) < 0){ $('m-in').style.borderColor='#e53935'; return; }
+  $('m-in').style.borderColor='';
+  record(v); advance();
+}
+function skip(){ record(''); advance(); }
+function advance(){
+  step++;
+  if(step >= total()) showReview(); else showStep();
+}
+function back(){
+  if($('s-review').classList.contains('active')){ step = total()-1; showStep(); go('measure'); return; }
+  if(step > 0){ step--; showStep(); } else go('levels');
+}
+
+/* ---- 4. review + save ---- */
+function showReview(){
+  $('r-bc').textContent = barcode;
+  $('r-msg').innerHTML = '';
+  $('save-btn').disabled = false;
+  $('r-levels').innerHTML = levels.map(l =>
+    '<div class="card"><div class="lbl">'+l+'</div><div class="sum">' +
+    FIELDS.map(f => '<span>'+f.k+'</span><b>'+(data[l][f.k] ?? '—')+' '+(data[l][f.k] !== undefined ? f.u : '')+'</b>').join('') +
+    '</div></div>').join('');
+  go('review');
+}
+
+function getQ(){ try{ return JSON.parse(localStorage.getItem(LS_Q)||'[]'); }catch(e){ return []; } }
+function setQ(q){ localStorage.setItem(LS_Q, JSON.stringify(q)); updQ(); }
+function updQ(){
+  const n = getQ().length;
+  $('queue-badge').textContent = n ? n+' unsent' : '';
+  const qi = $('q-info'); if(qi) qi.textContent = n ? n+' record(s) waiting to be sent.' : 'None — everything is sent.';
+}
+
+async function post(rec){
+  const url = localStorage.getItem(LS_API);
+  if(!url) throw new Error('Set the Apps Script URL in Settings (⚙) first.');
+  const res = await fetch(url, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(rec) });
+  const j = await res.json();
+  if(!j.ok) throw new Error(j.error || 'Sheet rejected the record');
+}
+
+async function save(){
+  $('save-btn').disabled = true;
+  const rec = { barcode, levels: data };
+  try{
+    await post(rec);
+    $('d-msg').textContent = barcode + ' saved (' + levels.join(', ') + ')';
+    go('done');
+    flush(false);
+  }catch(err){
+    if(!localStorage.getItem(LS_API)){
+      $('r-msg').innerHTML = '<div class="msg err">'+err.message+'</div>';
+      $('save-btn').disabled = false; return;
+    }
+    // network / transient failure: keep it, send later
+    const q = getQ(); q.push(rec); setQ(q);
+    $('d-msg').textContent = 'No connection — ' + barcode + ' stored on this device and will be sent when you are back online.';
+    go('done');
+  }
+}
+
+async function flush(manual){
+  let q = getQ(); if(!q.length) return;
+  const left = [];
+  for(const rec of q){ try{ await post(rec); }catch(e){ left.push(rec); } }
+  setQ(left);
+  if(manual) alert(left.length ? left.length+' still unsent — check connection and URL.' : 'All sent.');
+}
+window.addEventListener('online', ()=>flush(false));
+
+function reset(){ $('bc').value=''; barcode=''; go('scan'); }
+
+/* ---- settings ---- */
+function saveSettings(){
+  const v = $('api').value.trim();
+  if(v) localStorage.setItem(LS_API, v); else localStorage.removeItem(LS_API);
+  checkBanner(); go('scan');
+}
+function checkBanner(){
+  $('banner').innerHTML = localStorage.getItem(LS_API) ? '' :
+    '<div class="msg warn">Set up first: tap ⚙ and paste your Apps Script URL.</div>';
+}
+
+/* ---- camera ---- */
+let stream = null, reader = null, detLoop = false;
+async function openCam(){
+  $('cam').classList.add('active');
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    const v = $('vid'); v.srcObject = stream; await v.play();
+    if('BarcodeDetector' in window){
+      const d = new BarcodeDetector({formats:['code_128','code_39','ean_13','ean_8','upc_a','upc_e','itf','codabar','qr_code','data_matrix']});
+      detLoop = true;
+      (async function loop(){
+        if(!detLoop) return;
+        try{ const r = await d.detect(v); if(r.length){ got(r[0].rawValue); return; } }catch(e){}
+        requestAnimationFrame(loop);
+      })();
+    } else if(window.ZXing){
+      reader = new ZXing.BrowserMultiFormatReader();
+      reader.decodeFromVideoElement(v, (r)=>{ if(r) got(r.getText()); });
+    } else { alert('Camera scanning is not supported in this browser.'); closeCam(); }
+  }catch(e){ alert('Camera not available or permission denied.'); closeCam(); }
+}
+function got(v){ closeCam(); $('bc').value = v; submitBarcode(); }
+function closeCam(){
+  detLoop = false;
+  if(reader){ try{reader.reset();}catch(e){} reader = null; }
+  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream = null; }
+  $('cam').classList.remove('active');
+}
+
+/* keep the scan box focused on the scan screen so the hardware scanner types into it */
+setInterval(()=>{ if($('s-scan').classList.contains('active') && !$('cam').classList.contains('active') && document.activeElement !== $('bc')) $('bc').focus(); }, 1000);
+
+checkBanner(); updQ(); $('bc').focus();
+</script>
+</body>
+</html>
