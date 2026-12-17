@@ -135,6 +135,7 @@ input.big{width:100%;padding:16px;font-size:22px;border:2px solid #1a1a2e;border
 
 <script>
 const FIELDS = [
+  {k:'Quantity', q:'Quantity', u:''},
   {k:'Length', q:'Item length', u:'cm'},
   {k:'Width',  q:'Item width',  u:'cm'},
   {k:'Height', q:'Item height', u:'cm'},
@@ -185,10 +186,12 @@ function showStep(){
   $('m-bc').textContent = barcode;
   $('m-level').textContent = l;
   $('m-q').textContent = f.q;
-  $('m-unit').textContent = 'Enter value in ' + f.u;
+  const isQty = f.k === 'Quantity';
+  $('m-unit').textContent = isQty ? 'How many items in one ' + l + '?' : 'Enter value in ' + f.u;
+  $('m-in').inputMode = isQty ? 'numeric' : 'decimal';
   $('m-prog').textContent = 'Step ' + (step+1) + ' of ' + total();
   const cur = data[l][f.k];
-  $('m-in').value = cur === undefined ? '' : cur;
+  $('m-in').value = cur !== undefined ? cur : (isQty && l === 'EACH' ? '1' : '');
   setTimeout(()=>$('m-in').focus(),50);
 }
 $('m-in').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); next(); }});
